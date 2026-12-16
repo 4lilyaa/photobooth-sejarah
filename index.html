@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Photobooth Sejarah &amp; BPK RI — Studio AI</title>
+  <meta name="claude:search" content="Photobooth web app themed on Indonesian history and BPK RI. Pick a gender and a historical costume, then take photos with your camera and get a framed result with a QR code. Parchment, maroon and gold vintage look. Similar to a photo booth or AR costume try-on." />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+
+  <!-- QRCode.js Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- MediaPipe Face Detection (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229/face_detection.js" crossorigin="anonymous"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            parchment: '#F4EFE6',
+            parchmentDark: '#E6DEC8',
+            mahogany: '#3E2723',
+            mahoganyLight: '#5D4037',
+            maroon: '#6D2932',
+            maroonDark: '#4E1B22',
+            gold: '#C5A059',
+            goldLight: '#DFC180',
+            ink: '#1C1917',
+          },
+          fontFamily: {
+            serif: ['"Playfair Display"', 'Georgia', 'serif'],
+            mono: ['"Courier Prime"', 'monospace'],
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    .film-grain {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0.04;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    }
+
+    @keyframes flashBoom {
+      0% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    .animate-flash {
+      animation: flashBoom 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .museum-shadow {
+      box-shadow: 0 18px 40px -12px rgba(62, 39, 35, 0.22), 0 4px 12px -2px rgba(62, 39, 35, 0.12);
+    }
+
+    .double-border-gold {
+      border: 2px solid #C5A059;
+      outline: 1px solid rgba(197, 160, 89, 0.45);
+      outline-offset: -6px;
+    }
+  </style>
+</head>
+<body class="bg-parchment text-mahogany font-sans antialiased min-h-screen flex flex-col selection:bg-maroon selection:text-parchment overflow-x-hidden">
+
+  <!-- Film Grain -->
+  <div class="film-grain"></div>
+
+  <!-- Flash Kamera -->
+  <div id="flashOverlay" class="fixed inset-0 bg-white pointer-events-none z-50 opacity-0"></div>
+
+  <!-- HEADER -->
+  <header class="bg-mahogany text-parchment border-b-4 border-gold sticky top-0 z-30 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-maroon border border-gold flex items-center justify-center text-gold shadow-inner shrink-0">
+          <i data-lucide="landmark" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+        </div>
+        <div>
+          <span class="block font-mono text-[10px] sm:text-xs uppercase tracking-[0.2em] text-goldLight">Arsip &amp; Edukasi Sejarah</span>
+          <h1 class="font-serif font-bold text-base sm:text-xl tracking-tight text-parchment leading-tight">
+            Photobooth Sejarah &amp; BPK RI
+          </h1>
+        </div>
+      </div>
+
+      <!-- Stepper 5 Langkah -->
+      <nav aria-label="Tahapan Photobooth" class="flex items-center gap-1 sm:gap-1.5 bg-ink/45 px-2.5 sm:px-3.5 py-1.5 rounded-full border border-gold/30 font-mono text-[10px] sm:text-xs overflow-x-auto">
+        <span id="badge-home" class="px-2 py-0.5 rounded-full bg-gold text-mahogany font-bold whitespace-nowrap">1. Data</span>
+        <span class="text-gold/50">›</span>
+        <span id="badge-quiz" class="px-2 py-0.5 rounded-full text-parchment/60 whitespace-nowrap">2. Kuis</span>
+        <span class="text-gold/50">›</span>
+        <span id="badge-customize" class="px-2 py-0.5 rounded-full text-parchment/60 whitespace-nowrap">3. Gaya</span>
+        <span class="text-gold/50">›</span>
+        <span id="badge-camera" class="px-2 py-0.5 rounded-full text-parchment/60 whitespace-nowrap">4. Foto</span>
+        <span class="text-gold/50">›</span>
+        <span id="badge-result" class="px-2 py-0.5 rounded-full text-parchment/60 whitespace-nowrap">5. Hasil</span>
+      </nav>
+    </div>
+  </header>
+
+  <!-- KONTEN UTAMA -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 relative z-10">
+
+    <!-- STEP 1: REGISTRASI -->
+    <section id="step-home" class="step-section bg-parchmentDark/60 border-2 border-mahogany/20 rounded-3xl p-6 sm:p-10 museum-shadow double-border-gold">
+      <div class="text-center max-w-2xl mx-auto mb-8">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-maroon/10 border border-maroon/25 text-maroon font-mono text-xs font-bold uppercase tracking-wider mb-3">
+          <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+          <span>Deteksi Wajah AI • 1 – 6 Orang Sekaligus</span>
+        </div>
+        <h2 class="font-serif font-extrabold text-3xl sm:text-5xl text-maroon leading-tight mb-3">
+          Menjelajah Waktu Bersama Sejarah Bangsa
+        </h2>
+        <p class="text-sm sm:text-base text-mahogany/85 leading-relaxed">
+          Jawab <strong>5 soal kuis sejarah &amp; BPK RI</strong> dengan benar untuk membuka akses kamera AI dengan kostum &amp; aksesoris otomatis yang mengikuti wajah Anda!
+        </p>
+      </div>
+
+      <form id="registrationForm" novalidate class="max-w-lg mx-auto bg-parchment border border-mahogany/20 rounded-2xl p-5 sm:p-7 shadow-sm space-y-6">
+        <div>
+          <label for="visitorNameInput" class="block font-mono text-xs font-bold uppercase tracking-wider text-mahogany mb-2">
+            Nama Lengkap Pengunjung / Perwakilan Grup <span class="text-maroon">*</span>
+          </label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-mahogany/50">
+              <i data-lucide="user" class="w-5 h-5"></i>
+            </span>
+            <input
+              type="text"
+              id="visitorNameInput"
+              required
+              placeholder="Contoh: Budi Santoso / Siti Aminah"
+              maxlength="45"
+              class="w-full pl-11 pr-4 py-3.5 rounded-xl bg-white/85 border-2 border-mahogany/25 focus:border-maroon focus:outline-none font-sans text-base font-medium text-ink placeholder:text-mahogany/40 transition"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-mono text-xs font-bold uppercase tracking-wider text-mahogany mb-2">
+            Pilih Gender <span class="text-maroon">*</span>
+          </label>
+          <div class="grid grid-cols-2 gap-3 sm:gap-4">
+            <button
+              type="button"
+              data-gender="Laki-laki"
+              class="gender-card flex flex-col items-center justify-center gap-2 p-4 sm:p-5 rounded-2xl border-2 border-mahogany/20 bg-white/75 hover:border-maroon/60 transition cursor-pointer active:scale-[0.98]"
+            >
+              <div class="w-12 h-12 rounded-full bg-mahogany/10 text-mahogany flex items-center justify-center">
+                <i data-lucide="user-check" class="w-6 h-6"></i>
+              </div>
+              <span class="font-serif font-bold text-lg">Laki-laki</span>
+              <span class="font-mono text-[11px] text-mahogany/70 text-center">Pejabat, Kolonial, Pegawai BPK</span>
+            </button>
+
+            <button
+              type="button"
+              data-gender="Perempuan"
+              class="gender-card flex flex-col items-center justify-center gap-2 p-4 sm:p-5 rounded-2xl border-2 border-mahogany/20 bg-white/75 hover:border-maroon/60 transition cursor-pointer active:scale-[0.98]"
+            >
+              <div class="w-12 h-12 rounded-full bg-maroon/10 text-maroon flex items-center justify-center">
+                <i data-lucide="user-check" class="w-6 h-6"></i>
+              </div>
+              <span class="font-serif font-bold text-lg">Perempuan</span>
+              <span class="font-mono text-[11px] text-mahogany/70 text-center">Pejabat, Kebaya, Pegawai BPK</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2">
+          <button
+            type="submit"
+            id="btnStartQuiz"
+            disabled
+            class="w-full py-4 px-6 rounded-2xl bg-maroon text-parchment font-mono font-bold text-base sm:text-lg tracking-wide shadow-lg flex items-center justify-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-maroonDark active:scale-[0.99] transition"
+          >
+            <span>Mulai Kuis Sejarah</span>
+            <i data-lucide="arrow-right" class="w-5 h-5"></i>
+          </button>
+          <p id="step1Hint" class="text-center font-mono text-xs text-mahogany/65 mt-2.5">
+            Isi nama lengkap dan pilih gender terlebih dahulu.
+          </p>
+        </div>
+      </form>
+    </section>
+
+    <!-- STEP 2: KUIS -->
+    <section id="step-quiz" class="step-section hidden bg-parchmentDark/60 border-2 border-mahogany/20 rounded-3xl p-6 sm:p-9 museum-shadow">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-mahogany/15">
+        <div>
+          <span class="font-mono text-xs font-bold uppercase tracking-widest text-maroon">Tahap 2 • Uji Wawasan Kebangsaan</span>
+          <h2 class="font-serif font-bold text-2xl sm:text-3xl text-mahogany">
+            Kuis Sejarah &amp; BPK RI
+          </h2>
+        </div>
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-mahogany text-gold font-mono text-xs font-bold self-start sm:self-auto">
+          <i data-lucide="award" class="w-4 h-4"></i>
+          <span>Syarat Lulus: 5 / 5 Benar</span>
+        </div>
+      </div>
+
+      <p class="mt-4 text-sm text-mahogany/85">
+        Halo <strong id="quizVisitorName" class="text-maroon">Pengunjung</strong>! Jawab kelima soal di bawah ini dengan benar untuk membuka bilik foto.
+      </p>
+
+      <div id="quizQuestionsContainer" class="mt-6 space-y-5"></div>
+      <div id="quizResultBanner" class="hidden mt-6 p-5 rounded-2xl border-2"></div>
+
+      <div class="mt-7 flex flex-col sm:flex-row items-center justify-between gap-3 pt-5 border-t border-mahogany/15">
+        <button
+          type="button"
+          id="btnBackToHome"
+          class="w-full sm:w-auto px-5 py-3 rounded-xl border border-mahogany/30 hover:bg-mahogany/5 font-mono text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition"
+        >
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>Ubah Data Diri</span>
+        </button>
+
+        <div class="w-full sm:w-auto flex flex-col sm:flex-row gap-3">
+          <button
+            type="button"
+            id="btnRetryQuiz"
+            class="hidden w-full sm:w-auto px-6 py-3.5 rounded-xl bg-mahogany hover:bg-ink text-gold font-mono text-sm font-bold flex items-center justify-center gap-2 shadow-md transition"
+          >
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            <span>Ulangi Kuis</span>
+          </button>
+
+          <button
+            type="button"
+            id="btnSubmitQuiz"
+            class="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-maroon hover:bg-maroonDark text-parchment font-mono text-sm font-bold flex items-center justify-center gap-2 shadow-lg transition"
+          >
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            <span>Periksa Jawaban</span>
+          </button>
+
+          <button
+            type="button"
+            id="btnProceedToCustomize"
+            class="hidden w-full sm:w-auto px-7 py-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-mono text-sm font-bold flex items-center justify-center gap-2 shadow-lg transition"
+          >
+            <span>Lanjut Pilih Kostum &amp; Foto</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3: KOSTUM, AKSESORIS & FILTER -->
+    <section id="step-customize" class="step-section hidden bg-parchmentDark/60 border-2 border-mahogany/20 rounded-3xl p-6 sm:p-9 museum-shadow">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-mahogany/15">
+        <div>
+          <span class="font-mono text-xs font-bold uppercase tracking-widest text-maroon">Tahap 3 • Persiapan Penampilan</span>
+          <h2 class="font-serif font-bold text-2xl sm:text-3xl text-mahogany">
+            Pilih Kostum, Aksesoris &amp; Filter
+          </h2>
+        </div>
+        <span id="wardrobeGenderBadge" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-maroon text-parchment font-mono text-xs font-bold self-start sm:self-auto">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>Mode: Laki-laki</span>
+        </span>
+      </div>
+
+      <div class="mt-6 space-y-7">
+        <div>
+          <label class="block font-mono text-xs font-bold uppercase tracking-wider text-mahogany mb-3">
+            1. Pilih Busana Bersejarah (Overlay AI Otomatis) <span class="text-maroon">*</span>
+          </label>
+          <div id="outfitOptionsGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5"></div>
+        </div>
+
+        <div>
+          <label class="block font-mono text-xs font-bold uppercase tracking-wider text-mahogany mb-3">
+            2. Pilih Aksesoris Pelengkap (Mengikuti Posisi Wajah) <span class="text-maroon">*</span>
+          </label>
+          <div id="accessoryOptionsGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5"></div>
+        </div>
+
+        <div>
+          <label class="block font-mono text-xs font-bold uppercase tracking-wider text-mahogany mb-3">
+            3. Pilih Nuansa Filter Fotografi <span class="text-maroon">*</span>
+          </label>
+          <div id="filterOptionsGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <button type="button" data-filter="Sepia Klasik" class="filter-btn p-4 rounded-2xl border-2 border-mahogany/20 bg-white/80 text-left hover:border-maroon transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="w-8 h-8 rounded-lg bg-[#795548] text-parchment flex items-center justify-center font-mono text-xs font-bold">SEP</span>
+                <i data-lucide="check" class="w-4 h-4 text-maroon opacity-0 check-icon"></i>
+              </div>
+              <div class="font-serif font-bold text-base">Sepia Klasik</div>
+              <p class="font-mono text-xs text-mahogany/70 mt-0.5">Nuansa cokelat hangat khas arsip lama.</p>
+            </button>
+
+            <button type="button" data-filter="Hitam Putih (BW)" class="filter-btn p-4 rounded-2xl border-2 border-mahogany/20 bg-white/80 text-left hover:border-maroon transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="w-8 h-8 rounded-lg bg-zinc-800 text-white flex items-center justify-center font-mono text-xs font-bold">B&amp;W</span>
+                <i data-lucide="check" class="w-4 h-4 text-maroon opacity-0 check-icon"></i>
+              </div>
+              <div class="font-serif font-bold text-base">Hitam Putih (BW)</div>
+              <p class="font-mono text-xs text-mahogany/70 mt-0.5">Monokrom kontras tinggi ala plat foto klasik.</p>
+            </button>
+
+            <button type="button" data-filter="Vintage Warna Pudar" class="filter-btn p-4 rounded-2xl border-2 border-mahogany/20 bg-white/80 text-left hover:border-maroon transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="w-8 h-8 rounded-lg bg-[#C5A059] text-mahogany flex items-center justify-center font-mono text-xs font-bold">VTG</span>
+                <i data-lucide="check" class="w-4 h-4 text-maroon opacity-0 check-icon"></i>
+              </div>
+              <div class="font-serif font-bold text-base">Vintage Warna Pudar</div>
+              <p class="font-mono text-xs text-mahogany/70 mt-0.5">Warna film analog lembut dengan nuansa hangat.</p>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-mono text-xs font-bold uppercase tracking-wider text-mahogany mb-3">
+            4. Perkiraan Jumlah Orang dalam Foto (1–6 Orang)
+          </label>
+          <div id="groupCountGrid" class="grid grid-cols-6 gap-2 sm:gap-3">
+            <button type="button" data-count="1" class="count-btn p-3 rounded-xl border-2 border-maroon bg-maroon text-parchment font-mono font-bold text-sm text-center transition">1</button>
+            <button type="button" data-count="2" class="count-btn p-3 rounded-xl border-2 border-mahogany/20 bg-white/80 font-mono font-bold text-sm text-center hover:border-maroon transition">2</button>
+            <button type="button" data-count="3" class="count-btn p-3 rounded-xl border-2 border-mahogany/20 bg-white/80 font-mono font-bold text-sm text-center hover:border-maroon transition">3</button>
+            <button type="button" data-count="4" class="count-btn p-3 rounded-xl border-2 border-mahogany/20 bg-white/80 font-mono font-bold text-sm text-center hover:border-maroon transition">4</button>
+            <button type="button" data-count="5" class="count-btn p-3 rounded-xl border-2 border-mahogany/20 bg-white/80 font-mono font-bold text-sm text-center hover:border-maroon transition">5</button>
+            <button type="button" data-count="6" class="count-btn p-3 rounded-xl border-2 border-mahogany/20 bg-white/80 font-mono font-bold text-sm text-center hover:border-maroon transition">6</button>
+          </div>
+          <p class="font-mono text-[11px] text-mahogany/70 mt-1.5">
+            AI akan otomatis mendeteksi hingga 6 wajah di kamera dan memasangkan kostum + aksesoris pada masing-masing orang.
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 pt-5 border-t border-mahogany/15">
+        <button
+          type="button"
+          id="btnBackToQuiz"
+          class="w-full sm:w-auto px-5 py-3 rounded-xl border border-mahogany/30 hover:bg-mahogany/5 font-mono text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition"
+        >
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>Kembali ke Kuis</span>
+        </button>
+
+        <button
+          type="button"
+          id="btnOpenCamera"
+          class="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-maroon hover:bg-maroonDark text-parchment font-mono text-sm font-bold flex items-center justify-center gap-2 shadow-lg transition"
+        >
+          <i data-lucide="camera" class="w-4 h-4"></i>
+          <span>Buka Kamera AI</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 4: KAMERA + LIVE AR OVERLAY -->
+    <section id="step-camera" class="step-section hidden bg-parchmentDark/60 border-2 border-mahogany/20 rounded-3xl p-6 sm:p-9 museum-shadow">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-mahogany/15">
+        <div>
+          <span class="font-mono text-xs font-bold uppercase tracking-widest text-maroon">Tahap 4 • Bilik Kamera &amp; Pelacakan Wajah AI</span>
+          <h2 class="font-serif font-bold text-2xl sm:text-3xl text-mahogany">
+            Studio Foto Sejarah
+          </h2>
+        </div>
+        <div id="cameraSelectionSummary" class="font-mono text-xs bg-mahogany text-gold px-3.5 py-1.5 rounded-xl">
+          Kostum • Aksesoris • Filter
+        </div>
+      </div>
+
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p id="cameraStatusText" class="font-mono text-xs text-mahogany/80">
+          Menyiapkan akses kamera...
+        </p>
+        <span id="faceCounterBadge" class="font-mono text-xs font-bold px-3 py-1 rounded-full bg-maroon/15 text-maroon border border-maroon/30">
+          Wajah Terdeteksi: 0
+        </span>
+      </div>
+
+      <!-- Viewport Live Canvas (Kamera + Filter + Overlay Kostum & Aksesoris) -->
+      <div class="mt-3 relative rounded-2xl overflow-hidden bg-ink border-4 border-mahogany aspect-video flex items-center justify-center">
+        <video id="cameraVideo" autoplay playsinline muted class="hidden"></video>
+        <canvas id="liveStageCanvas" width="1280" height="720" class="w-full h-full object-cover"></canvas>
+
+        <!-- Countdown Overlay -->
+        <div id="countdownOverlay" class="hidden absolute inset-0 bg-ink/55 flex flex-col items-center justify-center z-20">
+          <span id="countdownNumber" class="font-serif font-extrabold text-7xl sm:text-8xl text-gold drop-shadow-lg">3</span>
+          <span class="font-mono text-xs uppercase tracking-widest text-parchment mt-2">Bersiap &amp; Tersenyum</span>
+        </div>
+
+        <!-- Frame Panduan Klasik -->
+        <div class="pointer-events-none absolute inset-3 border border-gold/50 rounded-xl flex items-end justify-between p-3 text-[10px] sm:text-xs font-mono text-goldLight/95 bg-gradient-to-t from-ink/60 via-transparent to-transparent">
+          <span id="liveVisitorLabel">PENGUNJUNG</span>
+          <span id="liveGroupLabel">TARGET: 1 ORANG</span>
+        </div>
+      </div>
+
+      <canvas id="captureCanvas" width="1200" height="800" class="hidden"></canvas>
+
+      <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            id="btnBackToCustomize"
+            class="px-4 py-3 rounded-xl border border-mahogany/30 hover:bg-mahogany/5 font-mono text-xs sm:text-sm font-bold flex items-center gap-2 transition"
+          >
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            <span>Ubah Gaya</span>
+          </button>
+
+          <button
+            type="button"
+            id="btnRetryCamera"
+            class="px-4 py-3 rounded-xl border border-mahogany/30 bg-white/80 hover:bg-white font-mono text-xs sm:text-sm font-bold flex items-center gap-2 transition"
+          >
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            <span>Kamera Asli</span>
+          </button>
+
+          <button
+            type="button"
+            id="btnUseSimCamera"
+            class="px-4 py-3 rounded-xl border border-gold bg-gold/20 hover:bg-gold/30 text-mahogany font-mono text-xs sm:text-sm font-bold flex items-center gap-2 transition"
+          >
+            <i data-lucide="wand-2" class="w-4 h-4"></i>
+            <span>Mode Simulasi</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          id="btnSnapPhoto"
+          class="px-7 py-3.5 rounded-xl bg-maroon hover:bg-maroonDark text-parchment font-mono text-sm font-bold flex items-center gap-2 shadow-lg transition"
+        >
+          <i data-lucide="aperture" class="w-4 h-4"></i>
+          <span>Ambil Foto (3 Detik)</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 5: HASIL -->
+    <section id="step-result" class="step-section hidden bg-parchmentDark/60 border-2 border-mahogany/20 rounded-3xl p-6 sm:p-9 museum-shadow">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-mahogany/15">
+        <div>
+          <span class="font-mono text-xs font-bold uppercase tracking-widest text-maroon">Tahap 5 • Kartu Arsip Digital</span>
+          <h2 class="font-serif font-bold text-2xl sm:text-3xl text-mahogany">
+            Hasil Photobooth Anda
+          </h2>
+        </div>
+        <span id="archiveCodeBadge" class="font-mono text-xs bg-mahogany text-gold px-3.5 py-1.5 rounded-xl self-start sm:self-auto">
+          NO. ARSIP: BPK-0000
+        </span>
+      </div>
+
+      <div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div class="lg:col-span-2 bg-parchment p-3 sm:p-4 rounded-2xl border-2 border-gold shadow-md">
+          <img id="resultPhotoImg" src="" alt="Hasil Foto Photobooth" class="w-full h-auto rounded-xl object-contain" />
+        </div>
+
+        <div class="bg-parchment border border-mahogany/20 rounded-2xl p-5 space-y-5">
+          <div>
+            <h3 class="font-serif font-bold text-lg text-mahogany mb-2">Ringkasan Sesi</h3>
+            <dl class="space-y-1.5 font-mono text-xs text-mahogany/85">
+              <div class="flex justify-between gap-2">
+                <dt class="text-mahogany/60">Nama:</dt>
+                <dd id="summaryName" class="font-bold text-right">-</dd>
+              </div>
+              <div class="flex justify-between gap-2">
+                <dt class="text-mahogany/60">Kostum:</dt>
+                <dd id="summaryOutfit" class="font-bold text-right">-</dd>
+              </div>
+              <div class="flex justify-between gap-2">
+                <dt class="text-mahogany/60">Aksesoris:</dt>
+                <dd id="summaryAccessory" class="font-bold text-right">-</dd>
+              </div>
+              <div class="flex justify-between gap-2">
+                <dt class="text-mahogany/60">Filter:</dt>
+                <dd id="summaryFilter" class="font-bold text-right">-</dd>
+              </div>
+              <div class="flex justify-between gap-2">
+                <dt class="text-mahogany/60">Orang:</dt>
+                <dd id="summaryCount" class="font-bold text-right">-</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="pt-4 border-t border-mahogany/15 flex flex-col items-center">
+            <span class="font-mono text-[11px] uppercase tracking-wider text-mahogany/70 mb-2">Kode QR Arsip</span>
+            <div id="qrcodeBox" class="p-2.5 bg-white rounded-xl border border-mahogany/20"></div>
+            <p id="qrCaptionText" class="font-mono text-[10px] text-mahogany/60 mt-2 text-center break-all"></p>
+          </div>
+
+          <div class="pt-3 space-y-2.5">
+            <button
+              type="button"
+              id="btnDownloadPhoto"
+              class="w-full py-3 px-4 rounded-xl bg-maroon hover:bg-maroonDark text-parchment font-mono text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow transition"
+            >
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Unduh Foto (PNG)</span>
+            </button>
+
+            <button
+              type="button"
+              id="btnRetakePhoto"
+              class="w-full py-2.5 px-4 rounded-xl border border-mahogany/30 hover:bg-mahogany/5 font-mono text-xs font-bold flex items-center justify-center gap-2 transition"
+            >
+              <i data-lucide="camera" class="w-4 h-4"></i>
+              <span>Foto Ulang</span>
+            </button>
+
+            <button
+              type="button"
+              id="btnRestartAll"
+              class="w-full py-2.5 px-4 rounded-xl border border-mahogany/20 text-mahogany/80 hover:bg-mahogany/5 font-mono text-xs font-bold flex items-center justify-center gap-2 transition"
+            >
+              <i data-lucide="home" class="w-4 h-4"></i>
+              <span>Selesai &amp; Pengunjung Baru</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    lucide.createIcons();
+
+    const state = {
+      visitorName: '',
+      gender: '',
+      outfit: '',
+      accessory: '',
+      filter: 'Sepia Klasik',
+      groupCount: 1,
+      cameraStream: null,
+      simMode: false,
+      renderLoopId: null,
+      detectedFaces: [], // [{ x, y, w, h }] dalam koordinat normalized 0..1 (sudah di-mirror)
+      faceDetectorReady: false,
+      faceDetectorBusy: false,
+      resultDataUrl: '',
+      archiveCode: '',
+    };
+
+    const QUIZ_QUESTIONS = [
+      {
+        q: 'Kapan Badan Pemeriksa Keuangan (BPK) Republik Indonesia pertama kali dibentuk?',
+        options: [
+          '1 Januari 1947 di Magelang',
+          '17 Agustus 1945 di Jakarta',
+          '28 Oktober 1928 di Batavia',
+          '10 November 1945 di Surabaya',
+        ],
+        answer: 0,
+      },
+      {
+        q: 'Siapakah Ketua BPK RI pertama yang diangkat berdasarkan Penetapan Pemerintah No. 11/OEM?',
+        options: [
+          'R. Soerasno',
+          'Mohammad Hatta',
+          'Sri Sultan Hamengkubuwono IX',
+          'Sumitro Djojohadikusumo',
+        ],
+        answer: 0,
+      },
+      {
+        q: 'Pasal berapa dalam UUD 1945 yang mengatur secara khusus mengenai Badan Pemeriksa Keuangan?',
+        options: [
+          'Pasal 18',
+          'Pasal 23E',
+          'Pasal 29',
+          'Pasal 33',
+        ],
+        answer: 1,
+      },
+      {
+        q: 'Apa tugas utama BPK terkait pengelolaan dan tanggung jawab keuangan negara?',
+        options: [
+          'Menetapkan tarif pajak daerah',
+          'Memeriksa pengelolaan dan tanggung jawab keuangan negara',
+          'Mencetak mata uang rupiah',
+          'Menyusun RAPBN kementerian',
+        ],
+        answer: 1,
+      },
+      {
+        q: 'Opini hasil pemeriksaan BPK yang menyatakan laporan keuangan disajikan secara wajar dalam semua hal yang material adalah...',
+        options: [
+          'Wajar Tanpa Pengecualian (WTP)',
+          'Tidak Menyatakan Pendapat (TMP)',
+          'Wajar Dengan Pengecualian (WDP)',
+          'Tidak Wajar (TW)',
+        ],
+        answer: 0,
+      },
+    ];
+
+    const WARDROBE_BY_GENDER = {
+      'Laki-laki': {
+        outfits: [
+          { name: 'Jas Pejabat Klasik', desc: 'Jas gelap dengan dasi & kerah putih klasik.' },
+          { name: 'Busana Kolonial', desc: 'Rompi krem vintage dengan dasi kupu-kupu.' },
+          { name: 'Seragam Pegawai BPK', desc: 'Seragam dinas resmi dengan lencana emas.' },
+        ],
+        accessories: [
+          { name: 'Peci Hitam', desc: 'Peci nasional hitam di atas kepala.' },
+          { name: 'Kacamata Bulat', desc: 'Kacamata retro bulat di area mata.' },
+          { name: 'Pin / Lencana Arsip', desc: 'Medali kehormatan emas di dada.' },
+        ],
+      },
+      'Perempuan': {
+        outfits: [
+          { name: 'Kebaya Klasik', desc: 'Kebaya merah marun berhias sulaman emas.' },
+          { name: 'Blazer Pejabat Tempo Dulu', desc: 'Blazer formal cokelat tua berkerah rapi.' },
+          { name: 'Seragam Pegawai BPK', desc: 'Seragam dinas resmi dengan lencana emas.' },
+        ],
+        accessories: [
+          { name: 'Selendang Batik', desc: 'Selendang motif batik klasik di bahu.' },
+          { name: 'Bros Klasik', desc: 'Bros emas antik berpermata di kerah.' },
+          { name: 'Kacamata Bingkai Tipis', desc: 'Kacamata vintage tipis di area mata.' },
+        ],
+      },
+    };
+
+    const STEP_IDS = ['step-home', 'step-quiz', 'step-customize', 'step-camera', 'step-result'];
+    const BADGE_MAP = {
+      'step-home': 'badge-home',
+      'step-quiz': 'badge-quiz',
+      'step-customize': 'badge-customize',
+      'step-camera': 'badge-camera',
+      'step-result': 'badge-result',
+    };
+
+    function showStep(stepId) {
+      STEP_IDS.forEach((id) => {
+        document.getElementById(id).classList.toggle('hidden', id !== stepId);
+      });
+
+      Object.entries(BADGE_MAP).forEach(([sId, bId]) => {
+        const badge = document.getElementById(bId);
+        const active = sId === stepId;
+        badge.className = active
+          ? 'px-2 py-0.5 rounded-full bg-gold text-mahogany font-bold whitespace-nowrap'
+          : 'px-2 py-0.5 rounded-full text-parchment/60 whitespace-nowrap';
+      });
+
+      if (stepId !== 'step-camera') {
+        stopCameraAndLoop();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // --- STEP 1 ---
+    const visitorNameInput = document.getElementById('visitorNameInput');
+    const btnStartQuiz = document.getElementById('btnStartQuiz');
+    const step1Hint = document.getElementById('step1Hint');
+    const genderCards = document.querySelectorAll('.gender-card');
+
+    function validateStep1() {
+      const hasName = visitorNameInput.value.trim().length >= 2;
+      const hasGender = Boolean(state.gender);
+      btnStartQuiz.disabled = !(hasName && hasGender);
+      step1Hint.textContent =
+        hasName && hasGender
+          ? 'Siap memulai kuis sejarah & BPK RI.'
+          : 'Isi nama lengkap (minimal 2 huruf) dan pilih gender terlebih dahulu.';
+    }
+
+    visitorNameInput.addEventListener('input', validateStep1);
+
+    genderCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        state.gender = card.dataset.gender;
+        genderCards.forEach((c) => {
+          const selected = c.dataset.gender === state.gender;
+          c.classList.toggle('border-maroon', selected);
+          c.classList.toggle('bg-maroon/10', selected);
+          c.classList.toggle('border-mahogany/20', !selected);
+          c.classList.toggle('bg-white/75', !selected);
+        });
+        validateStep1();
+      });
+    });
+
+    document.getElementById('registrationForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (btnStartQuiz.disabled) return;
+      state.visitorName = visitorNameInput.value.trim();
+      document.getElementById('quizVisitorName').textContent = state.visitorName;
+      renderQuiz();
+      showStep('step-quiz');
+    });
+
+    // --- STEP 2: KUIS ---
+    const quizContainer = document.getElementById('quizQuestionsContainer');
+    const quizResultBanner = document.getElementById('quizResultBanner');
+    const btnSubmitQuiz = document.getElementById('btnSubmitQuiz');
+    const btnRetryQuiz = document.getElementById('btnRetryQuiz');
+    const btnProceedToCustomize = document.getElementById('btnProceedToCustomize');
+
+    function renderQuiz() {
+      quizResultBanner.className = 'hidden mt-6 p-5 rounded-2xl border-2';
+      quizResultBanner.innerHTML = '';
+      btnSubmitQuiz.classList.remove('hidden');
+      btnRetryQuiz.classList.add('hidden');
+      btnProceedToCustomize.classList.add('hidden');
+
+      quizContainer.innerHTML = QUIZ_QUESTIONS.map((item, idx) => {
+        const optsHtml = item.options
+          .map(
+            (opt, oIdx) => `
+            <label class="flex items-start gap-3 p-3 rounded-xl border border-mahogany/15 bg-white/80 hover:border-maroon/50 cursor-pointer transition">
+              <input type="radio" name="q_${idx}" value="${oIdx}" class="mt-1 accent-[#6D2932]" />
+              <span class="text-sm text-ink">${opt}</span>
+            </label>`
+          )
+          .join('');
+
+        return `
+          <div class="bg-parchment border border-mahogany/20 rounded-2xl p-4 sm:p-5">
+            <p class="font-mono text-xs font-bold text-maroon mb-1">SOAL ${idx + 1} DARI ${QUIZ_QUESTIONS.length}</p>
+            <h3 class="font-serif font-bold text-base sm:text-lg text-mahogany mb-3">${item.q}</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${optsHtml}</div>
+          </div>`;
+      }).join('');
+    }
+
+    btnSubmitQuiz.addEventListener('click', () => {
+      let unanswered = 0;
+      let score = 0;
+
+      QUIZ_QUESTIONS.forEach((item, idx) => {
+        const checked = document.querySelector(`input[name="q_${idx}"]:checked`);
+        if (!checked) {
+          unanswered += 1;
+        } else if (Number(checked.value) === item.answer) {
+          score += 1;
+        }
+      });
+
+      if (unanswered > 0) {
+        quizResultBanner.className = 'mt-6 p-4 rounded-2xl border-2 border-amber-700/40 bg-amber-50 text-amber-950 font-mono text-xs sm:text-sm';
+        quizResultBanner.innerHTML = `Masih ada <strong>${unanswered} soal</strong> yang belum dijawab. Lengkapi semua soal sebelum memeriksa.`;
+        return;
+      }
+
+      btnSubmitQuiz.classList.add('hidden');
+
+      if (score === QUIZ_QUESTIONS.length) {
+        quizResultBanner.className = 'mt-6 p-5 rounded-2xl border-2 border-emerald-700/40 bg-emerald-50 text-emerald-950';
+        quizResultBanner.innerHTML = `
+          <div class="font-serif font-bold text-lg">Selamat! Nilai Anda ${score} / ${QUIZ_QUESTIONS.length}</div>
+          <p class="text-sm mt-1">Wawasan sejarah &amp; BPK RI Anda sempurna. Silakan lanjut memilih kostum, aksesoris, dan filter.</p>`;
+        btnProceedToCustomize.classList.remove('hidden');
+      } else {
+        quizResultBanner.className = 'mt-6 p-5 rounded-2xl border-2 border-maroon/40 bg-maroon/10 text-mahogany';
+        quizResultBanner.innerHTML = `
+          <div class="font-serif font-bold text-lg">Skor Anda ${score} / ${QUIZ_QUESTIONS.length}</div>
+          <p class="text-sm mt-1">Diperlukan <strong>5 dari 5 jawaban benar</strong> untuk membuka kamera. Silakan ulangi kuis.</p>`;
+        btnRetryQuiz.classList.remove('hidden');
+      }
+    });
+
+    btnRetryQuiz.addEventListener('click', renderQuiz);
+    document.getElementById('btnBackToHome').addEventListener('click', () => showStep('step-home'));
+
+    btnProceedToCustomize.addEventListener('click', () => {
+      setupWardrobeForGender();
+      showStep('step-customize');
+    });
+
+    // --- STEP 3: KOSTUM, AKSESORIS, FILTER, JUMLAH ORANG ---
+    const outfitGrid = document.getElementById('outfitOptionsGrid');
+    const accessoryGrid = document.getElementById('accessoryOptionsGrid');
+    const wardrobeGenderBadge = document.getElementById('wardrobeGenderBadge');
+
+    function setupWardrobeForGender() {
+      const pack = WARDROBE_BY_GENDER[state.gender] || WARDROBE_BY_GENDER['Laki-laki'];
+      wardrobeGenderBadge.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>Mode: ${state.gender || 'Laki-laki'}</span>`;
+
+      state.outfit = pack.outfits[0].name;
+      state.accessory = pack.accessories[0].name;
+
+      outfitGrid.innerHTML = pack.outfits
+        .map(
+          (o) => `
+          <button type="button" data-outfit="${o.name}" class="outfit-btn p-4 rounded-2xl border-2 text-left transition ${
+            o.name === state.outfit ? 'border-maroon bg-maroon/10' : 'border-mahogany/20 bg-white/80 hover:border-maroon'
+          }">
+            <div class="font-serif font-bold text-base text-mahogany">${o.name}</div>
+            <p class="font-mono text-xs text-mahogany/70 mt-1">${o.desc}</p>
+          </button>`
+        )
+        .join('');
+
+      accessoryGrid.innerHTML = pack.accessories
+        .map(
+          (a) => `
+          <button type="button" data-accessory="${a.name}" class="accessory-btn p-4 rounded-2xl border-2 text-left transition ${
+            a.name === state.accessory ? 'border-maroon bg-maroon/10' : 'border-mahogany/20 bg-white/80 hover:border-maroon'
+          }">
+            <div class="font-serif font-bold text-base text-mahogany">${a.name}</div>
+            <p class="font-mono text-xs text-mahogany/70 mt-1">${a.desc}</p>
+          </button>`
+        )
+        .join('');
+
+      outfitGrid.querySelectorAll('.outfit-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.outfit = btn.dataset.outfit;
+          outfitGrid.querySelectorAll('.outfit-btn').forEach((b) => {
+            const active = b.dataset.outfit === state.outfit;
+            b.classList.toggle('border-maroon', active);
+            b.classList.toggle('bg-maroon/10', active);
+            b.classList.toggle('border-mahogany/20', !active);
+            b.classList.toggle('bg-white/80', !active);
+          });
+        });
+      });
+
+      accessoryGrid.querySelectorAll('.accessory-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.accessory = btn.dataset.accessory;
+          accessoryGrid.querySelectorAll('.accessory-btn').forEach((b) => {
+            const active = b.dataset.accessory === state.accessory;
+            b.classList.toggle('border-maroon', active);
+            b.classList.toggle('bg-maroon/10', active);
+            b.classList.toggle('border-mahogany/20', !active);
+            b.classList.toggle('bg-white/80', !active);
+          });
+        });
+      });
+
+      syncFilterUI();
+      lucide.createIcons();
+    }
+
+    function syncFilterUI() {
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        const active = btn.dataset.filter === state.filter;
+        btn.classList.toggle('border-maroon', active);
+        btn.classList.toggle('bg-maroon/10', active);
+        btn.classList.toggle('border-mahogany/20', !active);
+        btn.classList.toggle('bg-white/80', !active);
+        const icon = btn.querySelector('.check-icon');
+        if (icon) icon.classList.toggle('opacity-100', active);
+        if (icon) icon.classList.toggle('opacity-0', !active);
+      });
+    }
+
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.filter = btn.dataset.filter;
+        syncFilterUI();
+      });
+    });
+
+    document.querySelectorAll('.count-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.groupCount = Number(btn.dataset.count);
+        document.querySelectorAll('.count-btn').forEach((b) => {
+          const active = Number(b.dataset.count) === state.groupCount;
+          b.className = active
+            ? 'count-btn p-3 rounded-xl border-2 border-maroon bg-maroon text-parchment font-mono font-bold text-sm text-center transition'
+            : 'count-btn p-3 rounded-xl border-2 border-mahogany/20 bg-white/80 font-mono font-bold text-sm text-center hover:border-maroon transition';
+        });
+      });
+    });
+
+    document.getElementById('btnBackToQuiz').addEventListener('click', () => showStep('step-quiz'));
+
+    document.getElementById('btnOpenCamera').addEventListener('click', () => {
+      document.getElementById('cameraSelectionSummary').textContent =
+        `${state.outfit} • ${state.accessory} • ${state.filter}`;
+      document.getElementById('liveVisitorLabel').textContent = state.visitorName.toUpperCase();
+      document.getElementById('liveGroupLabel').textContent = `TARGET: ${state.groupCount} ORANG`;
+      showStep('step-camera');
+      startRealCamera();
+    });
+
+    // --- STEP 4: MEDIAPIPE FACE DETECTION + AR OVERLAY RENDERER ---
+    const cameraVideo = document.getElementById('cameraVideo');
+    const liveStageCanvas = document.getElementById('liveStageCanvas');
+    const captureCanvas = document.getElementById('captureCanvas');
+    const cameraStatusText = document.getElementById('cameraStatusText');
+    const faceCounterBadge = document.getElementById('faceCounterBadge');
+    const countdownOverlay = document.getElementById('countdownOverlay');
+    const countdownNumber = document.getElementById('countdownNumber');
+    const flashOverlay = document.getElementById('flashOverlay');
+
+    let faceDetectionInstance = null;
+
+    function initFaceDetection() {
+      if (faceDetectionInstance || typeof FaceDetection === 'undefined') return;
+      try {
+        faceDetectionInstance = new FaceDetection({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`,
+        });
+        faceDetectionInstance.setOptions({
+          model: 'short',
+          minDetectionConfidence: 0.5,
+        });
+        faceDetectionInstance.onResults((results) => {
+          const detections = (results.detections || []).slice(0, 6);
+          state.detectedFaces = detections.map((det) => {
+            const box = det.boundingBox;
+            // Video asli akan di-mirror horizontal pada canvas, jadi koordinat x dibalik: 1 - xCenter
+            const mirroredCenterX = 1 - box.xCenter;
+            return {
+              x: mirroredCenterX - box.width / 2,
+              y: box.yCenter - box.height / 2,
+              w: box.width,
+              h: box.height,
+            };
+          });
+          state.faceDetectorReady = true;
+        });
+      } catch (e) {
+        console.warn('MediaPipe FaceDetection tidak tersedia, memakai fallback deteksi/posisi:', e);
+      }
+    }
+
+    function getCanvasCssFilter() {
+      if (state.filter === 'Sepia Klasik') return 'sepia(0.75) contrast(1.08) brightness(0.96)';
+      if (state.filter === 'Hitam Putih (BW)') return 'grayscale(1) contrast(1.22) brightness(0.98)';
+      return 'sepia(0.35) contrast(0.92) brightness(1.05) saturate(0.75)';
+    }
+
+    // Menggambar Kostum di Bawah Dagu Berdasarkan Bounding Box Wajah
+    function drawOutfitOverlay(ctx, facePx, outfitName) {
+      const { fx, fy, fw, fh } = facePx;
+      const cx = fx + fw / 2;
+      const neckY = fy + fh * 1.02;
+      const shoulderW = fw * 2.35;
+      const torsoH = fh * 1.65;
+
+      ctx.save();
+
+      if (outfitName === 'Jas Pejabat Klasik') {
+        // Badan jas gelap
+        ctx.fillStyle = '#1E1B18';
+        ctx.beginPath();
+        ctx.moveTo(cx - shoulderW / 2, neckY + torsoH);
+        ctx.quadraticCurveTo(cx - shoulderW * 0.48, neckY + torsoH * 0.12, cx - fw * 0.42, neckY);
+        ctx.lineTo(cx + fw * 0.42, neckY);
+        ctx.quadraticCurveTo(cx + shoulderW * 0.48, neckY + torsoH * 0.12, cx + shoulderW / 2, neckY + torsoH);
+        ctx.closePath();
+        ctx.fill();
+
+        // Kemeja putih V-neck
+        ctx.fillStyle = '#F8F5EE';
+        ctx.beginPath();
+        ctx.moveTo(cx - fw * 0.34, neckY);
+        ctx.lineTo(cx + fw * 0.34, neckY);
+        ctx.lineTo(cx, neckY + torsoH * 0.72);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dasi merah marun
+        ctx.fillStyle = '#6D2932';
+        ctx.beginPath();
+        ctx.moveTo(cx - fw * 0.08, neckY + 4);
+        ctx.lineTo(cx + fw * 0.08, neckY + 4);
+        ctx.lineTo(cx + fw * 0.11, neckY + torsoH * 0.62);
+        ctx.lineTo(cx, neckY + torsoH * 0.72);
+        ctx.lineTo(cx - fw * 0.11, neckY + torsoH * 0.62);
+        ctx.closePath();
+        ctx.fill();
+      } else if (outfitName === 'Busana Kolonial') {
+        // Kemeja putih
+        ctx.fillStyle = '#F5EFE2';
+        ctx.beginPath();
+        ctx.ellipse(cx, neckY + torsoH * 0.65, shoulderW * 0.48, torsoH * 0.75, 0, Math.PI, 0);
+        ctx.fill();
+
+        // Rompi krem vintage
+        ctx.fillStyle = '#B89B72';
+        ctx.beginPath();
+        ctx.moveTo(cx - shoulderW * 0.36, neckY + torsoH);
+        ctx.lineTo(cx - fw * 0.36, neckY);
+        ctx.lineTo(cx + fw * 0.36, neckY);
+        ctx.lineTo(cx + shoulderW * 0.36, neckY + torsoH);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dasi kupu-kupu
+        ctx.fillStyle = '#3E2723';
+        ctx.beginPath();
+        ctx.moveTo(cx, neckY + fh * 0.12);
+        ctx.lineTo(cx - fw * 0.22, neckY + fh * 0.04);
+        ctx.lineTo(cx - fw * 0.22, neckY + fh * 0.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(cx, neckY + fh * 0.12);
+        ctx.lineTo(cx + fw * 0.22, neckY + fh * 0.04);
+        ctx.lineTo(cx + fw * 0.22, neckY + fh * 0.2);
+        ctx.closePath();
+        ctx.fill();
+      } else if (outfitName === 'Kebaya Klasik') {
+        // Kebaya merah marun
+        ctx.fillStyle = '#6D2932';
+        ctx.beginPath();
+        ctx.moveTo(cx - shoulderW / 2, neckY + torsoH);
+        ctx.quadraticCurveTo(cx - shoulderW * 0.45, neckY + torsoH * 0.1, cx - fw * 0.38, neckY);
+        ctx.lineTo(cx + fw * 0.38, neckY);
+        ctx.quadraticCurveTo(cx + shoulderW * 0.45, neckY + torsoH * 0.1, cx + shoulderW / 2, neckY + torsoH);
+        ctx.closePath();
+        ctx.fill();
+
+        // Kutubaru / bordir emas tengah
+        ctx.fillStyle = '#C5A059';
+        ctx.fillRect(cx - fw * 0.14, neckY + 2, fw * 0.28, torsoH * 0.92);
+        ctx.strokeStyle = '#F4EFE6';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - fw * 0.14, neckY + 2, fw * 0.28, torsoH * 0.92);
+      } else if (outfitName === 'Blazer Pejabat Tempo Dulu') {
+        // Blazer cokelat tua
+        ctx.fillStyle = '#4E342E';
+        ctx.beginPath();
+        ctx.moveTo(cx - shoulderW / 2, neckY + torsoH);
+        ctx.quadraticCurveTo(cx - shoulderW * 0.46, neckY + torsoH * 0.12, cx - fw * 0.4, neckY);
+        ctx.lineTo(cx + fw * 0.4, neckY);
+        ctx.quadraticCurveTo(cx + shoulderW * 0.46, neckY + torsoH * 0.12, cx + shoulderW / 2, neckY + torsoH);
+        ctx.closePath();
+        ctx.fill();
+
+        // Blus krem dalam
+        ctx.fillStyle = '#EFE6D5';
+        ctx.beginPath();
+        ctx.moveTo(cx - fw * 0.28, neckY);
+        ctx.lineTo(cx + fw * 0.28, neckY);
+        ctx.lineTo(cx, neckY + torsoH * 0.58);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Seragam Pegawai BPK (biru navy formal + garis emas)
+        ctx.fillStyle = '#1B2A4A';
+        ctx.beginPath();
+        ctx.moveTo(cx - shoulderW / 2, neckY + torsoH);
+        ctx.quadraticCurveTo(cx - shoulderW * 0.46, neckY + torsoH * 0.12, cx - fw * 0.4, neckY);
+        ctx.lineTo(cx + fw * 0.4, neckY);
+        ctx.quadraticCurveTo(cx + shoulderW * 0.46, neckY + torsoH * 0.12, cx + shoulderW / 2, neckY + torsoH);
+        ctx.closePath();
+        ctx.fill();
+
+        // Kerah kemeja putih
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(cx - fw * 0.26, neckY);
+        ctx.lineTo(cx + fw * 0.26, neckY);
+        ctx.lineTo(cx, neckY + torsoH * 0.45);
+        ctx.closePath();
+        ctx.fill();
+
+        // Lencana BPK di dada kiri
+        ctx.fillStyle = '#C5A059';
+        ctx.beginPath();
+        ctx.arc(cx + fw * 0.48, neckY + torsoH * 0.34, fw * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // Menggambar Aksesoris Berdasarkan Bounding Box Wajah
+    function drawAccessoryOverlay(ctx, facePx, accessoryName) {
+      const { fx, fy, fw, fh } = facePx;
+      const cx = fx + fw / 2;
+
+      ctx.save();
+
+      if (accessoryName === 'Peci Hitam') {
+        const peciW = fw * 1.12;
+        const peciH = fh * 0.44;
+        const peciX = cx - peciW / 2;
+        const peciY = fy - peciH * 0.72;
+
+        ctx.fillStyle = '#141414';
+        ctx.beginPath();
+        ctx.roundRect(peciX, peciY, peciW, peciH, [16, 16, 4, 4]);
+        ctx.fill();
+
+        ctx.strokeStyle = '#C5A059';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(peciX + 6, peciY + peciH - 4);
+        ctx.lineTo(peciX + peciW - 6, peciY + peciH - 4);
+        ctx.stroke();
+      } else if (accessoryName === 'Kacamata Bulat' || accessoryName === 'Kacamata Bingkai Tipis') {
+        const eyeY = fy + fh * 0.38;
+        const lensR = fw * 0.19;
+        const offset = fw * 0.23;
+
+        ctx.strokeStyle = accessoryName === 'Kacamata Bulat' ? '#2B1D16' : '#C5A059';
+        ctx.lineWidth = accessoryName === 'Kacamata Bulat' ? 4 : 2.5;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+
+        // Lensa kiri
+        ctx.beginPath();
+        ctx.arc(cx - offset, eyeY, lensR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Lensa kanan
+        ctx.beginPath();
+        ctx.arc(cx + offset, eyeY, lensR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Jembatan tengah
+        ctx.beginPath();
+        ctx.moveTo(cx - offset + lensR, eyeY);
+        ctx.lineTo(cx + offset - lensR, eyeY);
+        ctx.stroke();
+      } else if (accessoryName === 'Selendang Batik') {
+        const neckY = fy + fh * 1.04;
+        ctx.fillStyle = '#8D4925';
+        ctx.beginPath();
+        ctx.moveTo(cx - fw * 0.95, neckY + fh * 0.1);
+        ctx.quadraticCurveTo(cx, neckY + fh * 0.55, cx + fw * 0.95, neckY + fh * 0.1);
+        ctx.lineTo(cx + fw * 0.85, neckY + fh * 0.45);
+        ctx.quadraticCurveTo(cx, neckY + fh * 0.85, cx - fw * 0.85, neckY + fh * 0.45);
+        ctx.closePath();
+        ctx.fill();
+
+        // Motif titik emas batik
+        ctx.fillStyle = '#DFC180';
+        for (let i = -3; i <= 3; i++) {
+          ctx.beginPath();
+          ctx.arc(cx + i * (fw * 0.2), neckY + fh * 0.42, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (accessoryName === 'Bros Klasik') {
+        const bx = cx;
+        const by = fy + fh * 1.28;
+        ctx.fillStyle = '#C5A059';
+        ctx.beginPath();
+        ctx.arc(bx, by, fw * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#6D2932';
+        ctx.beginPath();
+        ctx.arc(bx, by, fw * 0.055, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Pin / Lencana Arsip di dada kanan
+        const px = cx - fw * 0.46;
+        const py = fy + fh * 1.48;
+        ctx.fillStyle = '#C5A059';
+        ctx.beginPath();
+        ctx.arc(px, py, fw * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#3E2723';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // Fallback posisi wajah bila detektor wajah belum mengembalikan hasil atau di Mode Simulasi
+    function getSimFaces(dt) {
+      const count = Math.min(Math.max(state.groupCount, 1), 6);
+      const faces = [];
+      const sway = Math.sin(dt * 1.5) * 0.008;
+      for (let i = 0; i < count; i++) {
+        const slice = 0.82 / count;
+        const centerX = 0.09 + slice * (i + 0.5) + sway * (i % 2 === 0 ? 1 : -1);
+        const w = Math.min(0.16, slice * 0.72);
+        const h = w * 1.28;
+        faces.push({
+          x: centerX - w / 2,
+          y: 0.34 - h / 2,
+          w,
+          h,
+        });
+      }
+      return faces;
+    }
+
+    function renderCompositeFrame(targetCtx, width, height, timestamp) {
+      const dt = (timestamp || performance.now()) / 1000;
+      targetCtx.save();
+      targetCtx.clearRect(0, 0, width, height);
+
+      // 1. Gambar latar kamera / simulasi dengan filter fotografi
+      targetCtx.save();
+      targetCtx.filter = getCanvasCssFilter();
+
+      if (state.simMode) {
+        const grad = targetCtx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, '#5D4037');
+        grad.addColorStop(1, '#271714');
+        targetCtx.fillStyle = grad;
+        targetCtx.fillRect(0, 0, width, height);
+
+        const simFaces = getSimFaces(dt);
+        simFaces.forEach((f) => {
+          const cx = (f.x + f.w / 2) * width;
+          const cy = (f.y + f.h / 2) * height;
+          const r = (f.w * width) * 0.48;
+          // Siluet kepala simulasi
+          targetCtx.fillStyle = '#E6C7A8';
+          targetCtx.beginPath();
+          targetCtx.ellipse(cx, cy, r * 0.86, r * 1.08, 0, 0, Math.PI * 2);
+          targetCtx.fill();
+        });
+      } else if (state.cameraStream && cameraVideo.readyState >= 2) {
+        targetCtx.translate(width, 0);
+        targetCtx.scale(-1, 1);
+        targetCtx.drawImage(cameraVideo, 0, 0, width, height);
+      } else {
+        targetCtx.fillStyle = '#1C1917';
+        targetCtx.fillRect(0, 0, width, height);
+      }
+      targetCtx.restore();
+
+      // 2. Tentukan daftar wajah aktif
+      let activeFaces = [];
+      if (state.simMode) {
+        activeFaces = getSimFaces(dt);
+      } else if (state.detectedFaces.length > 0) {
+        activeFaces = state.detectedFaces.slice(0, state.groupCount);
+      }
+
+      faceCounterBadge.textContent = `Wajah Terdeteksi: ${activeFaces.length}`;
+
+      // 3. Gambar Overlay Kostum & Aksesoris mengikuti masing-masing wajah
+      activeFaces.forEach((f) => {
+        const facePx = {
+          fx: f.x * width,
+          fy: f.y * height,
+          fw: f.w * width,
+          fh: f.h * height,
+        };
+        drawOutfitOverlay(targetCtx, facePx, state.outfit);
+        drawAccessoryOverlay(targetCtx, facePx, state.accessory);
+      });
+
+      targetCtx.restore();
+    }
+
+    function stopCameraAndLoop() {
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach((t) => t.stop());
+        state.cameraStream = null;
+      }
+      if (state.renderLoopId) {
+        cancelAnimationFrame(state.renderLoopId);
+        state.renderLoopId = null;
+      }
+      state.simMode = false;
+      state.detectedFaces = [];
+    }
+
+    function startRenderLoop() {
+      if (state.renderLoopId) cancelAnimationFrame(state.renderLoopId);
+      const stageCtx = liveStageCanvas.getContext('2d');
+
+      async function loop(now) {
+        // Jalankan deteksi wajah MediaPipe secara asinkron tanpa memblokir FPS
+        if (
+          !state.simMode &&
+          faceDetectionInstance &&
+          !state.faceDetectorBusy &&
+          cameraVideo.readyState >= 2
+        ) {
+          state.faceDetectorBusy = true;
+          try {
+            await faceDetectionInstance.send({ image: cameraVideo });
+          } catch (_) {
+            // Abaikan error frame sementara
+          } finally {
+            state.faceDetectorBusy = false;
+          }
+        }
+
+        renderCompositeFrame(stageCtx, liveStageCanvas.width, liveStageCanvas.height, now);
+        state.renderLoopId = requestAnimationFrame(loop);
+      }
+
+      state.renderLoopId = requestAnimationFrame(loop);
+    }
+
+    function startSimMode() {
+      stopCameraAndLoop();
+      state.simMode = true;
+      cameraStatusText.textContent = 'Mode Simulasi aktif: kostum & aksesoris menyesuaikan posisi wajah simulasi.';
+      startRenderLoop();
+    }
+
+    async function startRealCamera() {
+      stopCameraAndLoop();
+      initFaceDetection();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraStatusText.textContent =
+          'Browser memblokir kamera (pastikan memakai HTTPS atau localhost). Mengaktifkan Mode Simulasi...';
+        startSimMode();
+        return;
+      }
+
+      cameraStatusText.textContent = 'Meminta izin akses kamera...';
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        state.cameraStream = stream;
+        cameraVideo.srcObject = stream;
+        await cameraVideo.play();
+        cameraStatusText.textContent = 'Kamera aktif • Arahkan wajah ke kamera untuk mengenakan kostum & aksesoris otomatis.';
+        startRenderLoop();
+      } catch (err) {
+        cameraStatusText.textContent =
+          `Kamera tidak dapat diakses (${err.name}). Pastikan izin kamera diizinkan & dibuka via localhost/HTTPS, atau gunakan Mode Simulasi.`;
+        startRenderLoop();
+      }
+    }
+
+    document.getElementById('btnRetryCamera').addEventListener('click', startRealCamera);
+    document.getElementById('btnUseSimCamera').addEventListener('click', startSimMode);
+    document.getElementById('btnBackToCustomize').addEventListener('click', () => showStep('step-customize'));
+
+    document.getElementById('btnSnapPhoto').addEventListener('click', () => {
+      if (!countdownOverlay.classList.contains('hidden')) return;
+      let count = 3;
+      countdownNumber.textContent = String(count);
+      countdownOverlay.classList.remove('hidden');
+
+      const timer = setInterval(() => {
+        count -= 1;
+        if (count > 0) {
+          countdownNumber.textContent = String(count);
+        } else {
+          clearInterval(timer);
+          countdownOverlay.classList.add('hidden');
+          triggerFlashAndCapture();
+        }
+      }, 900);
+    });
+
+    function triggerFlashAndCapture() {
+      flashOverlay.classList.remove('animate-flash');
+      void flashOverlay.offsetWidth;
+      flashOverlay.classList.add('animate-flash');
+
+      const w = captureCanvas.width;
+      const h = captureCanvas.height;
+      const ctx = captureCanvas.getContext('2d');
+
+      ctx.save();
+      ctx.fillStyle = '#F4EFE6';
+      ctx.fillRect(0, 0, w, h);
+
+      // Bingkai emas klasik
+      ctx.strokeStyle = '#C5A059';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(24, 24, w - 48, h - 48);
+
+      const photoX = 64;
+      const photoY = 64;
+      const photoW = w - 128;
+      const photoH = h - 190;
+
+      // Salin hasil render stage lengkap dengan kostum, aksesoris, dan filter
+      ctx.drawImage(liveStageCanvas, photoX, photoY, photoW, photoH);
+
+      // Label arsip di bagian bawah
+      ctx.fillStyle = '#3E2723';
+      ctx.font = 'bold 26px "Playfair Display", Georgia, serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`ARSIP PHOTOBOOTH BPK RI — ${state.visitorName}`, 64, h - 82);
+
+      ctx.fillStyle = '#6D2932';
+      ctx.font = '18px "Courier Prime", monospace';
+      ctx.fillText(
+        `${state.outfit} | ${state.accessory} | ${state.filter} | ${state.groupCount} Orang`,
+        64,
+        h - 48
+      );
+
+      ctx.restore();
+
+      state.resultDataUrl = captureCanvas.toDataURL('image/png');
+      state.archiveCode = `BPK-${Math.floor(1000 + Math.random() * 9000)}`;
+      renderResultStep();
+      showStep('step-result');
+    }
+
+    // --- STEP 5: HASIL & QR CODE ---
+    function renderResultStep() {
+      document.getElementById('resultPhotoImg').src = state.resultDataUrl;
+      document.getElementById('archiveCodeBadge').textContent = `NO. ARSIP: ${state.archiveCode}`;
+      document.getElementById('summaryName').textContent = state.visitorName;
+      document.getElementById('summaryOutfit').textContent = state.outfit;
+      document.getElementById('summaryAccessory').textContent = state.accessory;
+      document.getElementById('summaryFilter').textContent = state.filter;
+      document.getElementById('summaryCount').textContent = `${state.groupCount} Orang`;
+
+      const qrBox = document.getElementById('qrcodeBox');
+      qrBox.innerHTML = '';
+      const qrPayload = `BPK-PHOTOBOOTH|${state.archiveCode}|${state.visitorName}`;
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrBox, {
+          text: qrPayload,
+          width: 132,
+          height: 132,
+          colorDark: '#3E2723',
+          colorLight: '#FFFFFF',
+          correctLevel: QRCode.CorrectLevel.M,
+        });
+      }
+      document.getElementById('qrCaptionText').textContent = qrPayload;
+    }
+
+    document.getElementById('btnDownloadPhoto').addEventListener('click', () => {
+      if (!state.resultDataUrl) return;
+      const link = document.createElement('a');
+      link.href = state.resultDataUrl;
+      link.download = `${state.archiveCode}-photobooth-bpk.png`;
+      link.click();
+    });
+
+    document.getElementById('btnRetakePhoto').addEventListener('click', () => {
+      showStep('step-camera');
+      startRealCamera();
+    });
+
+    document.getElementById('btnRestartAll').addEventListener('click', () => {
+      state.visitorName = '';
+      state.gender = '';
+      state.outfit = '';
+      state.accessory = '';
+      state.filter = 'Sepia Klasik';
+      state.groupCount = 1;
+      state.resultDataUrl = '';
+      state.archiveCode = '';
+      visitorNameInput.value = '';
+      genderCards.forEach((c) => {
+        c.classList.remove('border-maroon', 'bg-maroon/10');
+        c.classList.add('border-mahogany/20', 'bg-white/75');
+      });
+      validateStep1();
+      showStep('step-home');
+    });
+  </script>
+</body>
+</html>
